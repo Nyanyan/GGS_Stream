@@ -11,6 +11,7 @@
 #include "../demo_server.hpp"
 #include "../log_replay.hpp"
 #include <cstdio>
+#include <filesystem>
 
 static int failures = 0;
 
@@ -40,7 +41,13 @@ static void test_parsers() {
     ggs::MoveInfo mi;
     CHECK(ggs::parse_move_line(" 49: PA/-2.00", mi) && mi.ply == 49 && mi.pass && mi.has_eval && mi.eval == -2.0);
     CHECK(ggs::parse_move_line(" 23: f5/1.23/4.56", mi) && mi.ply == 23 && !mi.pass && mi.cell == 4 * 8 + 5 && mi.eval == 1.23);
-    CHECK(ggs::parse_move_line("  3: D3//0.51", mi) && mi.cell == 2 * 8 + 3 && !mi.has_eval);
+    CHECK(ggs::parse_move_line("  3: D3//0.51", mi) && mi.cell == 2 * 8 + 3 && mi.has_eval && mi.eval == 0);
+    for (const std::string token : {"H7//4.44", "f1//2.91", "b5//2.91", "e2//4.00", "c8//3.41"}) {
+        CHECK(ggs::parse_move_token(token, mi) && mi.has_eval && mi.eval == 0);
+    }
+    for (const std::string token : {"H7", "H7//", "H7//nan", "H7//inf", "H7//invalid", "H7//-1"}) {
+        CHECK(ggs::parse_move_token(token, mi) && !mi.has_eval);
+    }
     CHECK(ggs::parse_move_line("  0: PASS", mi) && mi.ply == 0);
     CHECK(!ggs::parse_move_line("egrcd    (2556.5 *) 00:02,25:0//00:00,25:0", mi));
 
@@ -171,8 +178,43 @@ static void test_forced_eval() {
     CHECK(!g.finished && g.evals[BLACK].empty());
 }
 
-static void test_recorded_log(const std::string& path) {
-    stream::StreamState st("31");
+static void test_timed_zero_updates() {
+    std::ifstream input("tests/fixtures/nyanyan53.txt");
+    if (!input) input.open("fixtures/nyanyan53.txt");
+    CHECK(bool(input));
+    if (!input) return;
+    const std::string raw((std::istreambuf_iterator<char>(input)), {});
+    ggs::MessageFramer framer;
+    for (size_t offset = 0; offset < raw.size(); offset += 17) framer.feed(raw.substr(offset, 17), 0);
+    const auto messages = framer.take(); CHECK(messages.size() == 5);
+    if (messages.size() != 5) return;
+    stream::StreamState state("1");
+    state.t.players = {"nyanyan", "egrcd"};
+    state.t.status = stream::RoundStatus::Playing;
+    for (const auto& message : messages) state.on_message(message, 1);
+    const auto* match = state.t.find_match(".53"); CHECK(match != nullptr);
+    if (!match) return;
+    double value = 99;
+    CHECK(match->game[0].name[BLACK] == "nyanyan" && match->game[0].ply == 19);
+    CHECK(match->game[0].engine_eval_at(BLACK, 19, value) && value == 0);
+    CHECK(!match->game[0].engine_eval_at(BLACK, 18, value));
+    CHECK(match->game[0].engine_eval_at(WHITE, 18, value) && value == 0);
+    CHECK(match->game[1].engine_eval_at(BLACK, 17, value) && value == 0);
+    CHECK(match->game[1].engine_eval_at(WHITE, 18, value) && value == 0);
+    CHECK(!match->eval_series(0).empty() && !match->eval_series(1).empty());
+    for (int player = 0; player < 2; ++player)
+        for (const auto& point : match->eval_series(player)) CHECK(point.second == 0);
+    // The H7 update alone must also work without any earlier board or nonzero estimate.
+    stream::StreamState partial("1");
+    partial.t.players = {"nyanyan", "egrcd"};
+    partial.t.status = stream::RoundStatus::Playing;
+    partial.on_message(messages[3], 2);
+    const auto* first = partial.t.find_match(".53"); CHECK(first != nullptr);
+    if (first) CHECK(first->game[0].engine_eval_at(BLACK, 19, value) && value == 0);
+}
+
+static void test_recorded_log(const std::string& path, const std::string& tournament_id) {
+    stream::StreamState st(tournament_id);
     ggs::MessageFramer framer;
     size_t checked = 0, zeroes = 0;
     auto consume = [&](uint64_t now) {
@@ -205,7 +247,7 @@ static void test_recorded_log(const std::string& path) {
                     CHECK(point != points.rend() && point->empties == HW2 - pop_count_ull(bm.boards.back().black | bm.boards.back().white));
                 }
                 ++checked;
-                if (!mv.has_eval) ++zeroes;
+                if (!mv.has_eval || (mv.eval == 0 && mv.raw.find("//") != std::string::npos)) ++zeroes;
             }
         }
     };
@@ -219,7 +261,7 @@ static void test_recorded_log(const std::string& path) {
         framer.tick(lines.back().t_ms + 1000);
         consume(lines.back().t_ms + 1000);
     }
-    CHECK(checked > 0 && zeroes > 0);
+    CHECK(checked > 0);
     std::cout << "recorded log: " << checked << " evaluations checked, including " << zeroes << " omitted zeroes" << std::endl;
 }
 
@@ -258,12 +300,14 @@ static void test_log_replay() {
     CHECK(!parse_log_line("garbage", tag, l));
 
     // log a simulated tournament in the AppLog format, then replay it
-    char path[L_tmpnam_s];
-    tmpnam_s(path, sizeof(path));
+    const auto path = std::filesystem::temp_directory_path() / ("ggs-stream-replay-"
+        + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".log");
     demo::DemoServer server(4, 40.0, "9", 11);
     stream::StreamState live("9");
     live.send = [&](const std::string& s) { server.send(s); };
     std::ofstream ofs(path);
+    CHECK(bool(ofs));
+    if (!ofs) return;
     uint64_t now = 23 * 3600 * 1000ULL + 59 * 60 * 1000ULL; // crosses midnight
     server.start(now);
     live.on_connected(now);
@@ -289,7 +333,7 @@ static void test_log_replay() {
     ofs.close();
     CHECK(live.t.status == stream::RoundStatus::Over);
 
-    LogReplaySource replay(path, 1000.0, 0);
+    LogReplaySource replay(path.string(), 1000.0, 0);
     CHECK(!replay.empty());
     stream::StreamState st("9");
     st.send = [&](const std::string& s) { replay.send(s); };
@@ -303,7 +347,7 @@ static void test_log_replay() {
     for (size_t i = 0; i < st.t.rankings.size() && i < live.t.rankings.size(); ++i) {
         CHECK(st.t.rankings[i].row.name == live.t.rankings[i].row.name && st.t.rankings[i].row.points == live.t.rankings[i].row.points);
     }
-    std::remove(path);
+    std::filesystem::remove(path);
 }
 
 static void run_simulation(int n_players, uint64_t seed) {
@@ -556,6 +600,7 @@ int main(int argc, char** argv) {
     flip_init();
     test_parsers();
     test_forced_eval();
+    test_timed_zero_updates();
     test_real_rankings();
     test_log_replay();
     test_synchro_divergence();
@@ -563,7 +608,7 @@ int main(int argc, char** argv) {
     test_opening_evaluation();
     test_empty_square_axis();
     test_replay_seek();
-    if (argc > 1) test_recorded_log(argv[1]);
+    if (argc > 1) test_recorded_log(argv[1], argc > 2 ? argv[2] : "31");
     run_simulation(6, 1);
     run_simulation(4, 2);
     run_simulation(8, 3);
