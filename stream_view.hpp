@@ -622,16 +622,14 @@ private:
     }
 
     void draw_card_header(const MatchView& m, const RectF& r, double s) {
-        double band_h = Max(32.0, 36 * s);
-        double y1 = r.y + band_h / 2 + 5;
-        double y2 = r.bottomY() - Max(13.0, 14 * s);
-        int da = m.total_discs(0), db = m.total_discs(1);
-        double score_size = 32 * s;
-        String sa = U"{}"_fmt(da), sb = U"{}"_fmt(db);
-        double half_score = Max(sa.size(), sb.size()) * digit_ratio_heavy * score_size + 14 * s;
+        double band_h = Max(28.0, 34 * s);
+        double y1 = r.y + band_h / 2;
+        double y2 = (r.y + band_h + r.bottomY()) / 2;
+        double mid_gap = Max(6.0, 8 * s);
+        double name_w = Max(1.0, (r.w - mid_gap) / 2);
+        double inset = Max(8.0, 10 * s);
         double result = 0;
         bool has_result = m.result_sum(result);
-        double name_w = r.w / 2 - half_score - Max(10.0, 10 * s);
         for (int i = 0; i < 2; ++i) {
             bool left = i == 0;
             double edge = left ? r.x : r.rightX();
@@ -639,23 +637,32 @@ private:
             Align a = left ? Align::Left : Align::Right;
             RectF name_band{ left ? edge : edge - name_w, y1 - band_h / 2, name_w, band_h };
             name_band.draw(col::accent[i]);
-            double inset = Max(10.0, 10 * s);
-            text(bold, player_name(m.player[i]), fs(25 * s), a, Vec2{ edge + dir * inset, y1 }, col::on_accent, name_w - inset * 2);
-            if (has_result) {
-                double mine = i == 0 ? result : -result;
-                String label = mine > 0 ? U"WIN" : mine < 0 ? U"LOSS" : U"DRAW";
-                ColorF c = mine > 0 ? col::text : col::sub;
-                text(medium, label, fs(16 * s), a, Vec2{ edge + dir * 4 * s, y2 }, c);
-            }
+            text_fit(bold, player_name(m.player[i]), fs(25 * s), a, Vec2{ edge + dir * inset, y1 }, col::on_accent, Max(1.0, name_w - inset * 2));
         }
         double cx = r.centerX();
-        mono(heavy, digit_ratio_heavy, sa, score_size, Align::Right, Vec2{ cx - 12 * s, y1 }, col::text);
-        RectF{ cx - 5 * s, y1 - 1.5 * s, 10 * s, 3 * s }.draw(col::faint);
-        mono(heavy, digit_ratio_heavy, sb, score_size, Align::Left, Vec2{ cx + 12 * s, y1 }, col::text);
-        if (has_result) {
-            text(medium, U"final " + format_signed(result), fs(16 * s), Align::Center, Vec2{ cx, y2 }, col::sub);
-        } else if (!m.joined()) {
+        if (!m.joined()) {
             text(bold, U"connecting", fs(16 * s), Align::Center, Vec2{ cx, y2 }, col::faint);
+            return;
+        }
+        int da = m.total_discs(0), db = m.total_discs(1);
+        double score_size = Clamp(28 * s, 18.0, 34.0);
+        String sa = U"{}"_fmt(da), sb = U"{}"_fmt(db);
+        double half_score = Max(sa.size(), sb.size()) * digit_ratio_heavy * score_size + 14 * s;
+        mono(heavy, digit_ratio_heavy, sa, score_size, Align::Right, Vec2{ cx - 12 * s, y2 }, col::text);
+        RectF{ cx - 5 * s, y2 - 1.5 * s, 10 * s, 3 * s }.draw(col::faint);
+        mono(heavy, digit_ratio_heavy, sb, score_size, Align::Left, Vec2{ cx + 12 * s, y2 }, col::text);
+        if (has_result) {
+            double side_w = Max(1.0, r.w / 2 - half_score - 8 * s);
+            for (int i = 0; i < 2; ++i) {
+                bool left = i == 0;
+                double edge = left ? r.x : r.rightX();
+                double dir = left ? 1 : -1;
+                Align a = left ? Align::Left : Align::Right;
+                double mine = i == 0 ? result : -result;
+                String label = mine > 0 ? U"WIN " + format_signed(mine) : mine < 0 ? U"LOSS " + format_signed(mine) : U"DRAW";
+                ColorF c = mine > 0 ? col::text : col::sub;
+                text_fit(medium, label, fs(16 * s), a, Vec2{ edge + dir * 4 * s, y2 }, c, side_w);
+            }
         }
     }
 
