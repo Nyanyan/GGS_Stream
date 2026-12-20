@@ -41,10 +41,10 @@ namespace col {
     inline constexpr ColorF silver{ 0.420, 0.490, 0.460 };
     inline constexpr ColorF bronze{ 0.584, 0.400, 0.296 };
     inline constexpr ColorF demo{ 0.455, 0.500, 0.455 };
-    // Replay boards are quiet and desaturated, with their own explicit label.
-    inline constexpr ColorF replay{ 0.196, 0.369, 0.263 };
-    inline constexpr ColorF board_replay{ 0.337, 0.510, 0.392 };
-    inline constexpr ColorF grid_replay{ 0.055, 0.192, 0.090 };
+    // Replay boards use a distinct bluish palette, with their own explicit label.
+    inline constexpr ColorF replay{ 0.150, 0.275, 0.405 };
+    inline constexpr ColorF board_replay{ 0.260, 0.430, 0.580 };
+    inline constexpr ColorF grid_replay{ 0.090, 0.185, 0.295 };
     inline constexpr ColorF graph_synced{ 0.827, 0.827, 0.800 };
 }
 
