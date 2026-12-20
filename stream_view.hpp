@@ -876,25 +876,26 @@ private:
     }
 
     struct GraphMetrics {
-        double size, label_h, heading_y, upper_name_y, lower_name_y;
+        double size, label_h, heading_y, upper_name_y, lower_name_y, diverged_y;
         RectF plot, play;
     };
 
-    GraphMetrics graph_metrics(const RectF& r, double s, bool has_divergence) const {
+    GraphMetrics graph_metrics(const RectF& r, double s) const {
         double size = fs(14 * s);
         double h = Max(medium(U"Evaluation").region(size).h, bold(U"Diverged").region(size).h);
         double heading = r.y + h / 2 + 2;
-        double upper_name = heading + h + 5;
-        double lower_name = r.bottomY() - h / 2 - 2;
-        double plot_y = upper_name + h / 2 + 8 + (has_divergence ? h + 11 : 0);
-        return { size, h, heading, upper_name, lower_name,
-            RectF{ r.x + 40, plot_y, r.w - 50, lower_name - h / 2 - 30 - plot_y },
+        double upper_name = heading + h + 4;
+        double diverged = r.bottomY() - h / 2 - 2;
+        double lower_name = diverged - h - 2;
+        double plot_y = upper_name + h / 2 + 6;
+        return { size, h, heading, upper_name, lower_name, diverged,
+            RectF{ r.x + 40, plot_y, r.w - 50, lower_name - h / 2 - 24 - plot_y },
             RectF{ r.rightX() - 30, heading - (h + 4) / 2, 28, h + 4 } };
     }
 
     void handle_replay_input(const MatchView& m, const RectF& r, double s, uint64_t now, stream::ReplayControl& playback) {
         if (stream::ReplayControl::length(m) == 0) return;
-        auto geometry = graph_metrics(r, s, m.first_divergent_ply() >= 0);
+        auto geometry = graph_metrics(r, s);
         if (selected_match == m.id && KeySpace.down()) {
             if (playback.paused()) playback.resume(m, now);
             else {
@@ -926,9 +927,8 @@ private:
     void draw_graph(const MatchView& m, const RectF& r, double s, int cursor_ply, bool paused) {
         RectF{ r.x, r.y, r.w, 1 }.draw(col::border);
         int split = m.first_divergent_ply();
-        const auto geometry = graph_metrics(r, s, split >= 0);
+        const auto geometry = graph_metrics(r, s);
         const double label_size = geometry.size;
-        const double label_h = geometry.label_h;
         const double heading_y = geometry.heading_y;
         text(medium, U"Evaluation", label_size, Align::Left,
             Vec2{ r.x + 4, heading_y }, col::sub, r.w - 8);
@@ -999,15 +999,9 @@ private:
         if (split >= 0) {
             double x = px(m.graph_empties_at(split));
             bool reached = cursor_ply < 0 || cursor_ply >= split;
-            String label = U"Diverged";
-            double w = bold(label).region(label_size).w + 16;
-            RectF tag{ Clamp(x - w / 2, plot.x, plot.rightX() - w), plot.y - label_h - 11, w, label_h + 4 };
-            // The pointer and divider share the empty-square coordinate, even at a clamped label.
             RectF{ x - 1, plot.y, 2, plot.h }.draw(col::sub);
-            tag.draw(reached ? col::text : col::bg);
-            if (!reached) tag.drawFrame(1.5, col::sub);
-            text(bold, label, label_size, Align::Center, tag.center(), reached ? col::on_accent : col::sub);
-            Triangle{ Vec2{ x - 4, tag.bottomY() }, Vec2{ x + 4, tag.bottomY() }, Vec2{ x, plot.y - 1 } }.draw(reached ? col::text : col::sub);
+            text(bold, U"Diverged", label_size, Align::Center,
+                Vec2{ plot.centerX(), geometry.diverged_y }, reached ? col::text : col::faint, plot.w);
         }
         if (cursor_ply >= 0) {
             double x = px(m.graph_empties_at(cursor_ply));
