@@ -151,8 +151,8 @@ public:
         : rng((uint32_t)seed), tid(tournament_id), speed(std::max(0.1, speed_)) {
         static const char* names[] = {
             "Kurogane", "shiro", "Edgewise", "parity", "Mobility", "zebra42", "corner", "Tempo",
-            "Frontier", "quiet", "stable", "Wedge", "Swindle", "Gambit", "Xsquare", "Kifu",
-            "Nyanko", "Hikari", "Yami", "Tobi", "Kirin", "Sora", "Umi", "Kaze"
+            "Frontier", "quiet", "stable", "Wedge", "Swindle", "Gambit", "Xsquare", "mmnmmnmm",
+            "Nyanko", "Hikari", "mmmmmmmm", "MMMMMMMM", "Kirin", "mmmmmmmmmm", "MammothM", "WmmmmmmW"
         };
         n_players = std::max(2, n_players + (n_players & 1));
         std::vector<int> idx(std::size(names));
