@@ -271,6 +271,27 @@ private:
         return cut + U"\u2026";
     }
 
+    // shrink the text to max_w without cutting with an ellipsis
+    static double fit_size(const Font& font, const String& s, double size, double max_w) {
+        if (max_w <= 0 || s.isEmpty()) return size;
+        double w = font(s).region(size).w;
+        if (w <= max_w) return size;
+        double scaled = Max(6.0, size * max_w / w);
+        double w2 = font(s).region(scaled).w;
+        if (w2 > max_w) scaled = Max(6.0, scaled * max_w / w2);
+        return scaled;
+    }
+
+    static RectF text_fit(const Font& font, const String& str, double size, Align align, const Vec2& p, const ColorF& color, double max_w = 0) {
+        if (str.isEmpty()) return RectF{ p, 0, 0 };
+        size = fit_size(font, str, size, max_w);
+        switch (align) {
+        case Align::Left: return font(str).draw(size, Arg::leftCenter = p, color);
+        case Align::Center: return font(str).draw(size, Arg::center = p, color);
+        default: return font(str).draw(size, Arg::rightCenter = p, color);
+        }
+    }
+
     static RectF text(const Font& font, const String& str, double size, Align align, const Vec2& p, const ColorF& color, double max_w = 0) {
         if (str.isEmpty()) return RectF{ p, 0, 0 };
         const String s = fit(font, str, size, max_w);
@@ -699,7 +720,7 @@ private:
             disc(Vec2{ x + dr, y_name }, dr, color);
             double name_x = x + dr * 2 + 8 * s;
             if (!g.active) continue;
-            text(bold, player_name(g.name[color]), fs(19 * s), Align::Left, Vec2{ name_x, y_name }, col::on_accent, h.rightX() - 10 * s - name_x);
+            text_fit(bold, player_name(g.name[color]), fs(19 * s), Align::Left, Vec2{ name_x, y_name }, col::on_accent, Max(1.0, h.rightX() - 10 * s - name_x));
             double y_clock = h.y + h.h * 0.81;
             double clock_h = bold(U"00:00").region(fs(23 * s)).h;
             double value_top = y_name + band_h / 2 + 6;
@@ -747,7 +768,7 @@ private:
             disc(Vec2{ edge + dir * dr, y1 }, dr, color);
             if (!g.active) continue;
             double name_x = edge + dir * (dr * 2 + 6 * s);
-            text(bold, player_name(g.name[color]), fs(18 * s), a, Vec2{ name_x, y1 }, col::on_accent, std::abs(inner - name_x));
+            text_fit(bold, player_name(g.name[color]), fs(18 * s), a, Vec2{ name_x, y1 }, col::on_accent, Max(1.0, std::abs(inner - name_x)));
             double value_w = half - 16 * s;
             if (f.active) {
                 double tag_w = heavy(U"REPLAY").region(fs(14 * s)).w + fs(14 * s);
