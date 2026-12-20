@@ -677,14 +677,6 @@ private:
         return PlayerStyle{ idx >= 0 ? col::accent[idx] : col::text, g.active && !g.finished && g.pos.to_move == color };
     }
 
-    // final score of one game for the player with this color ("+6")
-    // win / loss is decided only by the sum of both games, so it is not shown per game
-    void draw_game_score(const GameView& g, int color, double size, Align a, const Vec2& p) {
-        double r_black = g.final_result_black();
-        double mine = color == BLACK ? r_black : -r_black;
-        text(heavy, format_signed(mine), size, a, p, col::text);
-    }
-
     static String engine_evaluation(const GameView& g, const stream::ReplayFrame& f, int color) {
         double value = 0;
         if (!g.engine_eval_at(color, f.active ? f.ply : g.ply, value)) return U"\u2014";
@@ -697,6 +689,18 @@ private:
         String value = engine_evaluation(g, f, color);
         if (value == U"\u2014") text(heavy, value, size, a, p, col::faint, max_w);
         else mono(heavy, digit_ratio_heavy, value, size, a, p, col::text, max_w);
+    }
+
+    // Show the actual final score when finished (and not mid-replay); otherwise show the engine evaluation.
+    void draw_player_value(const GameView& g, const stream::ReplayFrame& f, int color,
+        double size, Align a, const Vec2& p, double max_w) {
+        if (g.finished && (!f.active || f.ply >= f.n)) {
+            double r_black = g.final_result_black();
+            double mine = color == BLACK ? r_black : -r_black;
+            mono(heavy, digit_ratio_heavy, format_signed(mine), size, a, p, col::text, max_w);
+        } else {
+            draw_engine_evaluation(g, f, color, size, a, p, max_w);
+        }
     }
 
     /*
@@ -733,13 +737,12 @@ private:
             double value_top = y_name + band_h / 2 + 6;
             double value_bottom = y_clock - clock_h / 2 - 6;
             double value_size = Min(48 * s, Max(15.0, (value_bottom - value_top) * 48 / heavy(U"64").region(48).h));
-            draw_engine_evaluation(g, f, color, value_size, Align::Left,
+            draw_player_value(g, f, color, value_size, Align::Left,
                 Vec2{ x, (value_top + value_bottom) / 2 }, h.w - 24 * s);
-            if (g.finished) {
-                draw_game_score(g, color, fs(23 * s), Align::Left, Vec2{ x, y_clock });
-            } else if (g.has_clock) {
+            if (g.has_clock) {
                 int sec = g.remaining_seconds(color, now);
-                ColorF cc = sec <= 60 ? col::loss : sec <= 180 ? col::warn : st.to_move ? col::text : col::sub;
+                ColorF cc = g.finished ? col::sub
+                    : sec <= 60 ? col::loss : sec <= 180 ? col::warn : st.to_move ? col::text : col::sub;
                 mono(bold, digit_ratio_bold, format_clock(sec), fs(23 * s), Align::Left, Vec2{ x, y_clock }, cc);
             }
             if (g.last_pass && !g.finished && g.pos.to_move != color) {
@@ -780,19 +783,17 @@ private:
             if (f.active) {
                 double tag_w = heavy(U"REPLAY").region(fs(14 * s)).w + fs(14 * s);
                 value_w -= tag_w / 2 + 6;
-            } else {
-                String secondary = g.finished ? format_signed(color == BLACK ? g.final_result_black() : -g.final_result_black())
-                    : g.has_clock ? format_clock(g.remaining_seconds(color, now)) : U"";
-                double secondary_w = bold(secondary).region(fs(19 * s)).w;
-                value_w -= secondary_w + 8 * s;
+            } else if (g.has_clock) {
+                String clock_str = format_clock(g.remaining_seconds(color, now));
+                double clock_w = bold(clock_str).region(fs(19 * s)).w;
+                value_w -= clock_w + 8 * s;
             }
-            draw_engine_evaluation(g, f, color, fs(26 * s), f.active ? a : b,
+            draw_player_value(g, f, color, fs(26 * s), f.active ? a : b,
                 Vec2{ f.active ? edge : inner, y2 }, Max(1.0, value_w));
-            if (g.finished && !f.active) {
-                draw_game_score(g, color, fs(19 * s), a, Vec2{ edge, y2 });
-            } else if (!g.finished && g.has_clock) {
+            if (!f.active && g.has_clock) {
                 int sec = g.remaining_seconds(color, now);
-                ColorF cc = sec <= 60 ? col::loss : sec <= 180 ? col::warn : st.to_move ? col::text : col::sub;
+                ColorF cc = g.finished ? col::sub
+                    : sec <= 60 ? col::loss : sec <= 180 ? col::warn : st.to_move ? col::text : col::sub;
                 mono(bold, digit_ratio_bold, format_clock(sec), fs(19 * s), a, Vec2{ edge, y2 }, cc);
             }
         }
