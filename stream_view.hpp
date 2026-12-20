@@ -187,6 +187,7 @@ class StreamView {
     Font heavy{ FontMethod::MSDF, 48, Typeface::Heavy };
     Font bold{ FontMethod::MSDF, 48, Typeface::Bold };
     Font medium{ FontMethod::MSDF, 48, Typeface::Medium };
+    Font light{ FontMethod::MSDF, 48, Typeface::Light };
     Font cjk{ FontMethod::MSDF, 48, Typeface::CJK_Regular_JP };
     double digit_ratio_heavy = 0.6;
     double digit_ratio_bold = 0.6;
@@ -205,6 +206,7 @@ public:
         heavy.addFallback(cjk);
         bold.addFallback(cjk);
         medium.addFallback(cjk);
+        light.addFallback(cjk);
         digit_ratio_heavy = heavy(U"0").region(100).w / 100.0;
         digit_ratio_bold = bold(U"0").region(100).w / 100.0;
     }
@@ -877,21 +879,20 @@ private:
     }
 
     struct GraphMetrics {
-        double size, label_h, heading_y, upper_name_y, lower_name_y, diverged_y;
+        double size, label_h, upper_name_y, lower_name_y, diverged_y;
         RectF plot, play;
     };
 
     GraphMetrics graph_metrics(const RectF& r, double s) const {
         double size = fs(14 * s);
-        double h = Max(medium(U"Evaluation").region(size).h, bold(U"Diverged").region(size).h);
-        double heading = r.y + h / 2 + 2;
-        double upper_name = heading + h + 4;
+        double h = bold(U"Diverged").region(size).h;
+        double upper_name = r.y + h / 2 + 4;
         double diverged = r.bottomY() - h / 2 - 2;
         double lower_name = diverged - h - 2;
         double plot_y = upper_name + h / 2 + 6;
-        return { size, h, heading, upper_name, lower_name, diverged,
+        return { size, h, upper_name, lower_name, diverged,
             RectF{ r.x + 40, plot_y, r.w - 50, lower_name - h / 2 - 24 - plot_y },
-            RectF{ r.rightX() - 30, heading - (h + 4) / 2, 28, h + 4 } };
+            RectF{ r.rightX() - 30, upper_name - (h + 4) / 2, 28, h + 4 } };
     }
 
     void handle_replay_input(const MatchView& m, const RectF& r, double s, uint64_t now, stream::ReplayControl& playback) {
@@ -930,25 +931,18 @@ private:
         int split = m.first_divergent_ply();
         const auto geometry = graph_metrics(r, s);
         const double label_size = geometry.size;
-        const double heading_y = geometry.heading_y;
-        text(medium, U"Evaluation", label_size, Align::Left,
-            Vec2{ r.x + 4, heading_y }, col::sub, r.w - 8);
-        if (cursor_ply >= 0) {
-            text(bold, U"Replay", label_size, Align::Right,
-                Vec2{ paused ? geometry.play.x - 8 : r.rightX() - 4, heading_y }, col::text, r.w - 90);
-            if (paused) {
-                bool hovered = geometry.play.mouseOver();
-                geometry.play.draw(hovered ? col::text : col::bg);
-                geometry.play.drawFrame(1, col::text);
-                Vec2 c = geometry.play.center();
-                Triangle{ Vec2{ c.x - 4, c.y - 6 }, Vec2{ c.x - 4, c.y + 6 }, Vec2{ c.x + 6, c.y } }.draw(hovered ? col::on_accent : col::text);
-            }
+        if (cursor_ply >= 0 && paused) {
+            bool hovered = geometry.play.mouseOver();
+            geometry.play.draw(hovered ? col::text : col::bg);
+            geometry.play.drawFrame(1, col::text);
+            Vec2 c = geometry.play.center();
+            Triangle{ Vec2{ c.x - 4, c.y - 6 }, Vec2{ c.x - 4, c.y + 6 }, Vec2{ c.x + 6, c.y } }.draw(hovered ? col::on_accent : col::text);
         }
         RectF plot = geometry.plot;
         // Names identify both the advantage direction and the matching estimate colour.
-        text(bold, player_name(m.player[0]), label_size, Align::Center,
-            Vec2{ plot.centerX(), geometry.upper_name_y }, col::accent[0], plot.w);
-        text(bold, player_name(m.player[1]), label_size, Align::Center,
+        text_fit(bold, player_name(m.player[0]), label_size, Align::Center,
+            Vec2{ plot.centerX(), geometry.upper_name_y }, col::accent[0], Max(1.0, plot.w - (cursor_ply >= 0 && paused ? 68 : 0)));
+        text_fit(bold, player_name(m.player[1]), label_size, Align::Center,
             Vec2{ plot.centerX(), geometry.lower_name_y }, col::accent[1], plot.w);
         // Always draw the complete series, including moves beyond the replay cursor.
         auto sa = m.eval_series(0);
@@ -1001,8 +995,8 @@ private:
             double x = px(m.graph_empties_at(split));
             bool reached = cursor_ply < 0 || cursor_ply >= split;
             RectF{ x - 1, plot.y, 2, plot.h }.draw(col::sub);
-            text(bold, U"Diverged", label_size, Align::Center,
-                Vec2{ plot.centerX(), geometry.diverged_y }, reached ? col::text : col::faint, plot.w);
+            text(reached ? bold : light, U"Diverged", label_size, Align::Center,
+                Vec2{ plot.centerX(), geometry.diverged_y }, reached ? col::text : ColorF{ col::faint, 0.7 }, plot.w);
         }
         if (cursor_ply >= 0) {
             double x = px(m.graph_empties_at(cursor_ply));
