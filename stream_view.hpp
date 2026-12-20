@@ -45,7 +45,7 @@ namespace col {
     inline constexpr ColorF replay{ 0.196, 0.369, 0.263 };
     inline constexpr ColorF board_replay{ 0.337, 0.510, 0.392 };
     inline constexpr ColorF grid_replay{ 0.055, 0.192, 0.090 };
-    inline constexpr ColorF graph_diverged{ 0.827, 0.827, 0.800 };
+    inline constexpr ColorF graph_synced{ 0.827, 0.827, 0.800 };
 }
 
 constexpr double SCENE_W = 1920;
@@ -966,7 +966,9 @@ private:
 
         if (split >= 0) {
             double x = px(m.graph_empties_at(split));
-            RectF{ x, plot.y, plot.rightX() - x, plot.h }.draw(col::graph_diverged);
+            RectF{ plot.x, plot.y, x - plot.x, plot.h }.draw(col::graph_synced);
+        } else {
+            plot.draw(col::graph_synced);
         }
         RectF{ plot.x, plot.y, plot.w, 1 }.draw(ColorF{ col::text, 0.10 });
         RectF{ plot.x, plot.bottomY() - 1, plot.w, 1 }.draw(ColorF{ col::text, 0.10 });
