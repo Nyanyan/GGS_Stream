@@ -105,16 +105,16 @@ struct CardMetrics {
         m.side = side;
         m.board = board;
         m.s = Clamp(board / 330.0, 0.62, 1.45);
-        m.pad = 18 * m.s;
+        m.pad = 10 * m.s;
         m.header = Max(66.0, 82 * m.s);
         m.strip = side ? 0 : Max(64.0, 78 * m.s);
         m.side_w = side ? Max(126 * m.s, 104.0) : 0;
-        m.gap = 12 * m.s;
+        m.gap = 10 * m.s;
         m.graph = Max(220.0, 220 * m.s);
         double unit_w = side ? m.side_w + m.gap + board : board;
         double unit_h = m.strip + board;
         if (horizontal) {
-            m.width = m.pad * 2 + unit_w * 2 + m.gap * 3;
+            m.width = m.pad * 2 + unit_w * 2 + m.gap;
             m.height = m.pad * 2 + m.header + m.gap + unit_h + m.gap + m.graph;
         } else {
             m.width = m.pad * 2 + unit_w;
@@ -127,7 +127,7 @@ struct CardMetrics {
 struct GridLayout {
     CardMetrics card;
     int cols = 1, rows = 1;
-    double gap = 26;
+    double gap = 22;
 };
 
 /*
@@ -142,7 +142,7 @@ inline GridLayout solve_layout(int n, double area_w, double area_h) {
         bool side = (variant & 2) != 0;
         for (int cols = 1; cols <= n; ++cols) {
             int rows = (n + cols - 1) / cols;
-            double gap = 26;
+            double gap = cols >= 4 ? 12.0 : cols == 3 ? 16.0 : 22.0;
             double lo = 40, hi = 1000;
             for (int it = 0; it < 40; ++it) {
                 double mid = (lo + hi) / 2;
